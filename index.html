@@ -402,6 +402,12 @@ function show_infobox() {
   }
   @keyframes md-beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
   #mdLoad.md-klar .md-go { display: block; }
+  /* Startknappen er en ekte <button>, slik at trykk på iPhone/iPad gir et klikk som låser opp pygbag (window.MM.UME). */
+  #mdLoad button.md-go {
+    border: 0; margin: 0; font-family: inherit; line-height: normal; cursor: pointer;
+    touch-action: manipulation; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
+  }
+  #mdLoad.md-klar { cursor: pointer; }
   #mdLoad.md-klar .md-tip { display: none; }
 
   @media (orientation: portrait) {
@@ -434,7 +440,7 @@ function show_infobox() {
         <div class="md-pct" id="mdPct">0&nbsp;%</div>
       </div>
       <p class="md-tip"><span class="md-tip-p">Tips: Snu skjermen på langs for best spillopplevelse</span><span class="md-tip-l">Tips: Skru på lyden for hele opplevelsen</span></p>
-      <div class="md-go" id="mdGo">TRYKK FOR Å SPILLE ▶</div>
+      <button type="button" class="md-go" id="mdGo">TRYKK FOR Å SPILLE ▶</button>
     </div>
   </div>
 </div>
@@ -500,6 +506,33 @@ function show_infobox() {
     var v = Math.max(0, Math.min(1, vist));
     fill.style.width = (v * 100).toFixed(1) + "%"; pct.innerHTML = Math.round(v * 100) + "&nbsp;%";
   }, 33);
+
+  // Mobil/iOS: lasteskjermen ligger over spillet, og pygbag (Safari/iPhone) låser bare opp
+  // window.MM.UME ved et "click" på window. Et trykk på en vanlig <div> gir ikke alltid klikk på iOS,
+  // så når lasteskjermen er klar, låser vi opp selv ved første trykk hvor som helst på den.
+  var laastOpp = false;
+  function laasOpp(e) {
+    if (!klar || laastOpp) return;
+    if (e && e.type === "touchend" && e.cancelable) e.preventDefault();   // hindrer et ekstra syntetisk klikk etterpå
+    laastOpp = true;
+    try {
+      if (window.MM && !window.MM.UME) {
+        window.MM.UME = 1;
+        if (typeof window.MM.is_safari === "function") { try { window.MM.is_safari(); } catch (x) {} }
+      }
+    } catch (x) {}
+    // Lås opp lyden (SDL/OpenAL) mens vi fortsatt er inne i brukerens trykk.
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        var ac = window.__mdAudio || (window.__mdAudio = new AC());
+        if (ac.state === "suspended") ac.resume();
+        var src = ac.createBufferSource(); src.buffer = ac.createBuffer(1, 1, 22050); src.connect(ac.destination); src.start(0);
+      }
+    } catch (x) {}
+  }
+  root.addEventListener("click", laasOpp);
+  root.addEventListener("touchend", laasOpp, { passive: false });
 
   // Valgfri manuell kobling (hvis Tore vil styre fra Python/JS):
   window.mariusLoading = {
